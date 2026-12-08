@@ -92,25 +92,28 @@ fn main() -> ExitCode {
         let dock_y = r.i32()?;
         let dock_x = r.i32()?;
         let elapsed = r.f64()?;
-        let mut p = Params::default();
-        p.cell_m = r.f64()?;
-        p.v_mps = r.f64()?;
-        p.turn_dps = r.f64()?;
-        p.stop_start_s = r.f64()?;
-        p.careful_speed_factor = r.f64()?;
-        p.tau = r.f64()?;
-        p.edge_weight = r.f64()?;
-        p.runtime_s = r.f64()?;
-        p.body_len = r.i32()?;
-        p.width = r.i32()?;
-        p.head_len = r.i32()?;
-        p.creep = r.i32()?;
-        p.min_gap_cells = r.i32()?;
-        p.max_strokes_per_gap = r.i32()?;
-        p.edge_cells = r.i32()?;
-        p.window_margin = r.i32()?;
-        p.battery_aware = r.i32()? != 0;
-        Some((height, width, occ, cov, pos_y, pos_x, dock_y, dock_x, elapsed, p))
+        let p = Params {
+            cell_m: r.f64()?,
+            v_mps: r.f64()?,
+            turn_dps: r.f64()?,
+            stop_start_s: r.f64()?,
+            careful_speed_factor: r.f64()?,
+            tau: r.f64()?,
+            edge_weight: r.f64()?,
+            runtime_s: r.f64()?,
+            body_len: r.i32()?,
+            width: r.i32()?,
+            head_len: r.i32()?,
+            creep: r.i32()?,
+            min_gap_cells: r.i32()?,
+            max_strokes_per_gap: r.i32()?,
+            edge_cells: r.i32()?,
+            window_margin: r.i32()?,
+            battery_aware: r.i32()? != 0,
+        };
+        Some((
+            height, width, occ, cov, pos_y, pos_x, dock_y, dock_x, elapsed, p,
+        ))
     })();
 
     let (height, width, occ, cov, pos_y, pos_x, dock_y, dock_x, elapsed, params) = match problem {
@@ -130,7 +133,17 @@ fn main() -> ExitCode {
         let space = Space::build(&occ, height, width, dock_y, dock_x, &params);
         let t1 = Instant::now();
         plan = gap_revisit::plan_revisit(
-            &occ, &cov, height, width, pos_y, pos_x, dock_y, dock_x, &params, elapsed, -1.0,
+            &occ,
+            &cov,
+            height,
+            width,
+            pos_y,
+            pos_x,
+            dock_y,
+            dock_x,
+            &params,
+            elapsed,
+            -1.0,
             Some(&space),
         );
         let t2 = Instant::now();
