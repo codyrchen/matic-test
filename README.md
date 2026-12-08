@@ -4,11 +4,11 @@ A planner, and a simulator to test it, built around one published complaint
 about the Matic robot: the app shows which floor was missed, and the robot does
 not go back.
 
-**Result, in simulation:** working only from its own imperfect maps and inside
-one battery charge, a targeted revisit pass cleans as much floor as running the
-whole clean a second time (98.7% both) and more of the edges (95.6% vs 94.5%),
-for about a quarter of the extra time (+26% vs +96%). A full redo needs a
-recharge in 95% of homes; the revisit does in 1%.
+In simulation, working only from its own imperfect maps and inside one battery
+charge, a targeted revisit pass cleans as much floor as running the whole clean
+a second time (98.7% both) and more of the edges (95.6% vs 94.5%), for about a
+quarter of the extra time (+26% vs +96%). A full redo needs a recharge in 95%
+of homes; the revisit does in 1%.
 
 ![Trade-off](figures/tradeoff.png)
 
@@ -26,13 +26,13 @@ for (const auto& gap : plan) {
 }
 ```
 
-The C++ port returns **exactly** the plan the Python reference returns: same
+The C++ port returns exactly the plan the Python reference returns: same
 gaps, same order, same strokes, on 60 end-of-clean states
 (`tests/test_cpp_parity.py`). At Matic's stated 1.5 cm map precision it builds
 the configuration space in 19 ms and plans a whole home's revisit pass in
 39 ms (median, one desktop core).
 
-It also produces a **missed-area report**: every patch left behind, with a
+It also produces a missed-area report: every patch left behind, with a
 reason and, where there is one, something the owner can do about it.
 
 ![Report](figures/report_example.png)
@@ -41,14 +41,14 @@ reason and, where there is one, something the owner can do about it.
 
 | What was reported | Source | Still open on 8 Dec 2026? |
 |---|---|---|
-| "Even when the app recognizes a missed area, the robot doesn't return to clean it." Corners and baseboards left dirty. | [RTINGS review](https://www.rtings.com/robot-vacuum/reviews/matic/robot), 1 Apr 2026 | **Yes.** No release through Stable 187 (7 Dec 2026) adds an automatic return. The closest are user-triggered: "Redo last clean" (Stable 172) and "clean it again" (Stable 178). [Release notes](https://maticrobots.com/blog/matic-release-notes), [tracker](https://keepingupwithmatic.com/release-notes/) |
+| "Even when the app recognizes a missed area, the robot doesn't return to clean it." Corners and baseboards left dirty. | [RTINGS review](https://www.rtings.com/robot-vacuum/reviews/matic/robot), 1 Apr 2026 | Yes. No release through Stable 187 (7 Dec 2026) adds an automatic return. The closest are user-triggered: "Redo last clean" (Stable 172) and "clean it again" (Stable 178). [Release notes](https://maticrobots.com/blog/matic-release-notes), [tracker](https://keepingupwithmatic.com/release-notes/) |
 | Slow: 0.52 m²/min against a 0.75 average; 227 minutes for a one-hour floor plan. | [Vacuum Wars](https://vacuumwars.com/matic-robot-vacuum-review/), updated 16 Sep 2026 | Partly. Since then: up to 6% faster (Stable 174), up to 3% faster (Stable 179). |
 | Edges and corners weak. | RTINGS; [Just A Dad Approved](https://justadadapproved.com/product/matic-robot-vacuum/), 19 Nov 2026 | Being worked on weekly: +4% perimeter (Stable 177), 40% fewer wall bumps (Stable 184). |
 | Stains treated as obstacles. | RTINGS | Partly: point-and-say "clean this stain" (Stable 175). Not automatic. Out of scope here. |
 
-The slowness shapes the design. The robot is already criticised for taking too
-long and a second full pass does not fit in one charge, so the question is
-**how much missed floor can be recovered per extra minute, without a recharge**.
+The robot is already criticised for taking too long, and a second full pass
+does not fit in one charge, so the question is how much missed floor can be
+recovered per extra minute, without a recharge.
 
 ## What the robot is allowed to know
 
@@ -56,12 +56,12 @@ The first version of this project gave the planner the true coverage map and
 told it the moment clutter was picked up. A real robot has neither. This
 version plans only from:
 
-- **Its own map.** When someone picks up a sock, the map keeps the sock until
+- Its own map. When someone picks up a sock, the map keeps the sock until
   the spot is within 3 m with a clear line of sight.
-- **Its own record of where it cleaned.** Each stroke is logged where the robot
+- Its own record of where it cleaned. Each stroke is logged where the robot
   thinks it was, which is off by 3 cm in either axis 20% of the time. Some real
   gaps are therefore invisible to it, and some gaps it chases are not there.
-- **Its own battery.** It holds back enough charge for the rooms still to do
+- Its own battery. It holds back enough charge for the rooms still to do
   and the drive home, plus 5%, and declines any gap that would break that.
 
 Results are always scored against the true floor, which the planner never sees.
@@ -78,7 +78,7 @@ Results are always scored against the true floor, which the planner never sees.
    pass so far, or when the battery reserve would be broken.
 5. Do this before leaving the room, when the trip is short, then once more at
    the end of the run.
-6. **Re-check clutter before docking.** Anything on today's map that is not on
+6. Re-check clutter before docking. Anything on today's map that is not on
    the stored home map is probably clutter. Drive to where each one can be
    seen, look again, and clean the floor if it is now clear.
 
@@ -91,20 +91,20 @@ things the app could tell the owner in place of a silent missed patch.
 
 All constants are in [`sim/config.py`](sim/config.py), each marked PUBLISHED or ASSUMED.
 
-**Published and used as-is**
+### Published and used as-is
 
 - Body 27.9 × 23.9 cm; cleaning head 10.4 × 23.9 cm, in front of the body
   ([product page](https://maticrobots.com/product)). On the 3 cm grid: 9 × 8 and 3 × 8 cells.
 - Only the head cleans. The body is longer than the head is wide, so the floor
   behind a lane's starting point is not reached by one wall-following lap. The
-  planner runs a second lap on those walls; this falls out of the real dimensions.
+  planner runs a second lap on those walls, because of those dimensions.
 - The robot turns in place only where its swept disc (25.5 cm radius, set by the
   front corners of the head) is clear. Elsewhere it drives straight in and backs
   out. That is what makes chair legs and 15-30 cm gaps behind furniture hard.
 - Cleaning order: edges first, then open floor (Stable 175).
 - Runtime 2.5 hours vacuuming (product page FAQ), used as the battery budget.
 
-**Assumed (and stress-tested below)**
+### Assumed, and stress-tested below
 
 - Drive speed 0.30 m/s, turn rate 90°/s, 1 s to stop and start. Absolute minutes
   are then rescaled by one factor (2.66) so the baseline reproduces Vacuum Wars'
@@ -133,7 +133,7 @@ two can be diffed.
 
 Medians over 20 homes on one x86 core, g++ -O2; full table in `results/latency.md`.
 
-My first port was a direct translation and was **slower** than NumPy at
+My first port was a direct translation and was slower than NumPy at
 building the configuration space (29 ms against 7 ms), because NumPy's
 whole-array operations were beating my per-offset loops. Three changes fixed it
 without changing a single output:
@@ -168,8 +168,8 @@ one. Gap widths come from a distance transform of the map. An example is in
 [`results/report_example.json`](results/report_example.json), and
 `python make_report.py --seed N` writes one for any home.
 
-Matic's cleaning history already says why a clean stopped. This is the same
-idea one level down: why each patch was left.
+Matic's cleaning history already says why a clean stopped. The report says
+why each patch was left.
 
 ## Results
 
@@ -195,21 +195,21 @@ All at τ = 0.05, changing one thing at a time.
 | Version | Coverage | Edge zone | Extra time | Recharge | Freed floor cleaned |
 |---|---|---|---|---|---|
 | Idealised (version 1: perfect knowledge, no battery limit) | 99.70% | 98.1% | +26.5% | 20% | 100% |
-| **Default: own maps, battery limit, clutter re-check** | 98.75% | 96.0% | +29.3% | 2% | 59% |
+| Default: own maps, battery limit, clutter re-check | 98.75% | 96.0% | +29.3% | 2% | 59% |
 | Default but perfect knowledge | 99.28% | 97.4% | +25.5% | 1% | 75% |
 | Default but no battery limit | 99.38% | 97.7% | +36.6% | 37% | 90% |
 | Default but no clutter re-check | 98.51% | 95.8% | +27.6% | 2% | 39% |
 | Default but edges not weighted | 98.76% | 95.7% | +27.9% | 2% | 65% |
 
-- **Realism costs about one point of coverage** (99.70% to 98.75%), split
+- Realism costs about one point of coverage (99.70% to 98.75%), split
   roughly evenly between imperfect knowledge and the battery limit.
-- **The battery limit is worth it.** Dropping it buys 0.6 points and sends 37%
+- The battery limit is worth it. Dropping it buys 0.6 points and sends 37%
   of homes to a mid-run recharge.
-- **The clutter re-check works.** Floor under picked-up clutter that gets
+- The clutter re-check works. Floor under picked-up clutter that gets
   cleaned goes from 39% to 59% for under 2 points of time.
-- **Edge weighting did nothing measurable.** I expected it to help. It stays in
+- Edge weighting did nothing measurable. I expected it to help. It stays in
   as a parameter but I would not ship it on this evidence.
-- **A third of what is still missed cannot be planned away.** Of the 0.73 m²
+- A third of what is still missed cannot be planned away. Of the 0.73 m²
   left per home, 0.23 m² is floor the robot believes it cleaned. Only better
   position tracking fixes that.
 
@@ -230,21 +230,21 @@ matters once the clutter re-check is on.
 
 ## Limits
 
-- **The baseline is not Matic's planner.** It is a standard edges-then-lanes
+- The baseline is not Matic's planner. It is a standard edges-then-lanes
   planner with Matic's dimensions. I have no access to Matic's software, so no
   number here is a claim about what Matic's robot would gain.
-- **The miss, position-error and sensing models are assumed**, not fitted to
+- The miss, position-error and sensing models are assumed, not fitted to
   robot logs. The sensitivity study covers a wide range, but the real
   distribution of gaps could look different, and that changes the cost.
-- **Grid world, four headings.** No arcs, no wheel slip, no carpet, no mopping.
-  Transit cost is a shortest-path length. The grid is 3 cm; Matic's stated map
-  precision is about 1.5 cm, which would be four times the cells.
-- **Latency was measured on a desktop core**, not on the robot's processor.
-- **The 1.5 cm timings are for speed only.** The benchmark and all coverage
+- Grid world, four headings. The model has no arcs, wheel slip, carpet, or
+  mopping. Transit cost is a shortest-path length. The grid is 3 cm; Matic's
+  stated map precision is about 1.5 cm, which would be four times the cells.
+- Latency was measured on a desktop core, not on the robot's processor.
+- The 1.5 cm timings are for speed only. The benchmark and all coverage
   numbers were run at 3 cm.
-- **The report's hints are geometric.** "Move the furniture 11 cm" assumes the
+- The report's hints are geometric. "Move the furniture 11 cm" assumes the
   thing in the way can be moved; the map does not know a wall from a wardrobe.
-- **Coverage is not cleanliness.** The model counts floor the head passed over.
+- Coverage is not cleanliness. The model counts floor the head passed over.
   It says nothing about pickup, which is a separate complaint in the reviews.
 - Stains and pet hair are not addressed.
 
