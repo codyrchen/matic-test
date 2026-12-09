@@ -12,25 +12,36 @@ of homes; the revisit does in 1%.
 
 ![Trade-off](figures/tradeoff.png)
 
-The planner is a standalone function, in Python, C++, and Rust. It takes the two
-grids a mapping robot already has and returns strokes:
+The planner is a standalone function, in Rust, C++, and Python. It takes the
+two grids a mapping robot already has and returns strokes:
 
-```cpp
-#include "gap_revisit.hpp"   // header-only, C++17, no dependencies
+```rust
+use gap_revisit::{plan_revisit, Action, Params, Space};   // std only, no dependencies
 
-auto plan = gap_revisit::plan_revisit(occupancy, covered, H, W,
-                                      pos_y, pos_x, dock_y, dock_x);
-for (const auto& gap : plan) {
-  gap.action;    // Clean, Skip, NoBattery or Unreachable
-  gap.strokes;   // {heading, y, x, cells_forward}
+let params = Params::default();
+let space = Space::build(&occupancy, h, w, dock_y, dock_x, &params);
+let plan = plan_revisit(&occupancy, &covered, h, w, pos_y, pos_x, dock_y, dock_x,
+                        &params, elapsed_s, -1.0, Some(&space));
+for gap in &plan {
+    gap.action;    // Clean, Skip, NoBattery or Unreachable
+    gap.strokes;   // Stroke { h, y, x, n }: heading, start cell, cells forward
 }
 ```
 
-The C++ port returns exactly the plan the Python reference returns: same
+Both compiled ports return exactly the plan the Python reference returns: same
 gaps, same order, same strokes, on 60 end-of-clean states
-(`tests/test_cpp_parity.py`). At Matic's stated 1.5 cm map precision it builds
-the configuration space in 19 ms and plans a whole home's revisit pass in
-39 ms (median, one desktop core).
+(`tests/test_rust_parity.py`, `tests/test_cpp_parity.py`). At Matic's stated
+1.5 cm map precision, where the Python reference does not run, Rust and C++
+are checked against each other and give identical plans
+(`tests/test_port_parity.py`). At that precision:
+
+| Step | Rust, 1.5 cm | C++, 1.5 cm |
+|---|---|---|
+| Build configuration space and reachability | 24.8 ms | 19.9 ms |
+| Plan the revisit pass for a whole home | 42.5 ms | 44.2 ms |
+
+Medians over 9 homes on one desktop core; `python bench_latency.py` measures
+both.
 
 It also produces a missed-area report: every patch left behind, with a
 reason and, where there is one, something the owner can do about it.
@@ -119,24 +130,44 @@ All constants are in [`sim/config.py`](sim/config.py), each marked PUBLISHED or 
   sofas and cabinets (sometimes pulled 15 or 30 cm off the wall), dining tables
   with four chairs on real leg spacing, plant pots and baskets.
 
-## The C++ port
+## The Rust and C++ ports
 
-`cpp/gap_revisit.hpp` is the planner and the geometry it needs, under 500
-lines, with no dependencies beyond the standard library. `sim/revisit.py`
-stays as the readable reference; the port mirrors it closely enough that the
-two can be diffed.
+`rust/` is the planner as a library and a CLI, with no dependencies beyond the
+Rust standard library. `cargo test` runs its own tests on small hand-built
+rooms (empty plan when nothing is missed, skip and battery decisions, a dock
+with no room to turn, determinism) and a doc example.
+
+`cpp/gap_revisit.hpp` is the same planner and the geometry it needs, under
+500 lines, header-only C++17:
+
+```cpp
+#include "gap_revisit.hpp"
+
+auto plan = gap_revisit::plan_revisit(occupancy, covered, H, W,
+                                      pos_y, pos_x, dock_y, dock_x);
+for (const auto& gap : plan) {
+  gap.action;    // Clean, Skip, NoBattery or Unreachable
+  gap.strokes;   // {heading, y, x, cells_forward}
+}
+```
+
+Both CLIs read the same problem file and print a plan in the same text form,
+which is how the parity tests compare them. `sim/revisit.py` stays as the
+readable reference; the ports mirror it closely enough that the three can be
+diffed.
 
 | Step | Python, 3 cm | C++, 3 cm | C++, 1.5 cm |
 |---|---|---|---|
 | Build configuration space and reachability | 7 ms | 4.5 ms | 19 ms |
 | Plan the revisit pass for a whole home | 305 ms | 9 ms | 39 ms |
 
-Medians over 20 homes on one x86 core, g++ -O2; full table in `results/latency.md`.
+Medians over 20 homes on one x86 core, g++ -O2; full table in
+`results/latency.md`.
 
-My first port was a direct translation and was slower than NumPy at
-building the configuration space (29 ms against 7 ms), because NumPy's
-whole-array operations were beating my per-offset loops. Three changes fixed it
-without changing a single output:
+The first C++ port was a direct translation and was slower than NumPy at
+building the configuration space (29 ms against 7 ms): NumPy's whole-array
+operations beat per-offset loops. Three changes fixed it without changing a
+single output, and the Rust port uses the same three:
 
 - Footprint collision checks use a summed-area table: one pass over the map,
   whatever the footprint size.
@@ -147,21 +178,6 @@ without changing a single output:
 At 1.5 cm that took the configuration space from 455 ms to 19 ms and planning
 from 293 ms to 39 ms. The 1.5 cm rows measure speed only: they use the same
 homes upsampled 2×, with the robot at 19 × 16 cells and a 7-cell head.
-
-## The Rust port
-
-`rust/` is the same planner, as a library and a CLI, with no dependencies
-beyond the Rust standard library. The CLI reads the same problem file as
-`cpp/cli.cpp` and prints a plan in the same text form.
-
-`tests/test_rust_parity.py` checks it against the Python reference on the
-same 60 end-of-clean states as `tests/test_cpp_parity.py`: same gaps, same
-order, same strokes, and same actions.
-
-```
-cargo build --release --manifest-path rust/Cargo.toml
-python -m pytest -q tests/test_rust_parity.py
-```
 
 ## The missed-area report
 
@@ -222,8 +238,8 @@ All at τ = 0.05, changing one thing at a time.
   of homes to a mid-run recharge.
 - The clutter re-check works. Floor under picked-up clutter that gets
   cleaned goes from 39% to 59% for under 2 points of time.
-- Edge weighting did nothing measurable. I expected it to help. It stays in
-  as a parameter but I would not ship it on this evidence.
+- Edge weighting did nothing measurable, although it was expected to help.
+  It stays in as a parameter, but this evidence does not justify shipping it.
 - A third of what is still missed cannot be planned away. Of the 0.73 m²
   left per home, 0.23 m² is floor the robot believes it cleaned. Only better
   position tracking fixes that.
@@ -246,7 +262,7 @@ matters once the clutter re-check is on.
 ## Limits
 
 - The baseline is not Matic's planner. It is a standard edges-then-lanes
-  planner with Matic's dimensions. I have no access to Matic's software, so no
+  planner with Matic's dimensions. This project has no access to Matic's software, so no
   number here is a claim about what Matic's robot would gain.
 - The miss, position-error and sensing models are assumed, not fitted to
   robot logs. The sensitivity study covers a wide range, but the real
@@ -263,7 +279,7 @@ matters once the clutter re-check is on.
   It says nothing about pickup, which is a separate complaint in the reviews.
 - Stains and pet hair are not addressed.
 
-## What I would do next, with real data
+## Next steps, with real data
 
 1. Replace the assumed miss and position-error models with ones fitted to logs.
 2. Use the robot's own debris detection as the value of a gap, so τ trades
@@ -275,11 +291,12 @@ matters once the clutter re-check is on.
 
 ```
 pip install -r requirements.txt
+cargo test --manifest-path rust/Cargo.toml   # native Rust tests
 python -m pytest -q           # full suite, including C++ and Rust parity (needs g++ and cargo)
 python -m pytest -q tests/test_rust_parity.py   # Rust/Python parity, 60 cases
 python run_benchmark.py       # 100 homes, about 12 minutes on 2 cores
 python analyze.py             # tables and figures
-python bench_latency.py       # planner timing, Python and C++
+python bench_latency.py       # planner timing, Python, C++ and Rust
 python make_report.py --seed 0   # missed-area report for one home
 
 cmake -S cpp -B cpp/build && cmake --build cpp/build   # or let the tests build it
@@ -290,9 +307,9 @@ Everything is seeded: the same command gives the same numbers.
 ## Layout
 
 ```
+rust/             the planner in Rust, library, CLI and native tests
 cpp/gap_revisit.hpp  the planner in C++17, header-only
 cpp/cli.cpp       reads a problem file, prints the plan, times it
-rust/             the planner in Rust, library and CLI
 sim/revisit.py    the planner in Python (reference); needs only config.py and geometry.py
 sim/report.py     missed-area report with reason codes
 sim/config.py     constants, each marked PUBLISHED or ASSUMED
@@ -301,8 +318,20 @@ sim/world.py      home generator
 sim/planner.py    the simulated run: edge pass, lanes, beliefs, battery
 run_benchmark.py  main benchmark and sensitivity study
 analyze.py        summary table and figures
-bench_latency.py  planner timing, Python and C++
+bench_latency.py  planner timing, Python, C++ and Rust
 make_report.py    example report
-tests/            invariants, C++/Python parity, and Rust/Python parity
+tests/            invariants, C++/Python and Rust/Python parity, Rust/C++ parity at 1.5 cm
 results/v1/       results of the first, idealised version
 ```
+
+## How this was built
+
+This project was built with AI assistance (Claude). I chose the problem from
+the published reviews, set the modelling assumptions and what the robot is
+allowed to know, decided what to measure, and reviewed the results. The
+parity tests, the calibration check in `analyze.py`, and the latency figures,
+which I re-ran on my own machine, are how the outputs were verified.
+
+## Licence
+
+MIT; see [LICENSE](LICENSE).

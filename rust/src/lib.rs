@@ -7,6 +7,33 @@
 //!
 //! Grids are row-major `[y * width + x]`. Headings: 0 = E, 1 = S, 2 = W,
 //! 3 = N (y grows down).
+//!
+//! ```
+//! use gap_revisit::{plan_revisit, Action, Params, Space};
+//!
+//! // A 1.8 m square room on a 3 cm grid, walled all round.
+//! let (h, w) = (60, 60);
+//! let occ: Vec<u8> = (0..h * w)
+//!     .map(|i| u8::from(i / w == 0 || i % w == 0 || i / w == h - 1 || i % w == w - 1))
+//!     .collect();
+//! let params = Params { tau: 0.0, ..Params::default() };
+//! let space = Space::build(&occ, h, w, 30, 30, &params);
+//!
+//! // The robot believes it cleaned everything except a 15 cm patch.
+//! let mut covered = space.cleanable.clone();
+//! for y in 20..25 {
+//!     for x in 20..25 {
+//!         covered[(y * w + x) as usize] = 0;
+//!     }
+//! }
+//!
+//! let plan = plan_revisit(&occ, &covered, h, w, 30, 30, 30, 30, &params, 600.0, -1.0, Some(&space));
+//! assert_eq!(plan.len(), 1);
+//! assert_eq!(plan[0].action, Action::Clean);
+//! for s in &plan[0].strokes {
+//!     println!("heading {} from ({}, {}) for {} cells", s.h, s.y, s.x, s.n);
+//! }
+//! ```
 
 use std::collections::VecDeque;
 

@@ -54,3 +54,23 @@ def run(path, repeats=1):
                          strokes=[tuple(nums[i:i + 4]) for i in range(0, 4 * k, 4)]))
     t = r.stderr.split()
     return plan, float(t[1]), float(t[3])
+
+
+def write_fine_problem(path, run, world, p, runner):
+    """Write the same end-of-clean state on a grid twice as fine (1.5 cm).
+
+    Every cell becomes 2 x 2. The dock sits as close to a wall as the turning
+    disc allows, and that disc is 2 cm larger at this resolution, so the dock is
+    nudged away from the wall until `runner` (a CLI's run function) accepts it.
+    Returns runner's result, or None if no nearby dock works.
+    """
+    up = lambda a: np.kron(a, np.ones((2, 2), dtype=bool))
+    for off in [(k, j) for k in range(0, 13, 2) for j in (0, -6, 6)]:
+        dock = (2 * world.dock[0] + off[0], 2 * world.dock[1] + off[1])
+        write_problem(path, up(run.known_occ), up(run.believed), (2 * run.pos[0], 2 * run.pos[1]),
+                      dock, p, run.time_s, scale=2)
+        try:
+            return runner(path)
+        except RuntimeError:
+            continue
+    return None
