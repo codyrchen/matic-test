@@ -12,7 +12,7 @@ of homes; the revisit does in 1%.
 
 ![Trade-off](figures/tradeoff.png)
 
-The planner is a standalone function, in Python and in C++. It takes the two
+The planner is a standalone function, in Python, C++, and Rust. It takes the two
 grids a mapping robot already has and returns strokes:
 
 ```cpp
@@ -148,6 +148,21 @@ At 1.5 cm that took the configuration space from 455 ms to 19 ms and planning
 from 293 ms to 39 ms. The 1.5 cm rows measure speed only: they use the same
 homes upsampled 2×, with the robot at 19 × 16 cells and a 7-cell head.
 
+## The Rust port
+
+`rust/` is the same planner, as a library and a CLI, with no dependencies
+beyond the Rust standard library. The CLI reads the same problem file as
+`cpp/cli.cpp` and prints a plan in the same text form.
+
+`tests/test_rust_parity.py` checks it against the Python reference on the
+same 60 end-of-clean states as `tests/test_cpp_parity.py`: same gaps, same
+order, same strokes, and same actions.
+
+```
+cargo build --release --manifest-path rust/Cargo.toml
+python -m pytest -q tests/test_rust_parity.py
+```
+
 ## The missed-area report
 
 `sim/report.py` turns the end of a clean into plain data an app can show. It
@@ -260,7 +275,8 @@ matters once the clutter re-check is on.
 
 ```
 pip install -r requirements.txt
-python -m pytest -q           # 109 tests, including C++/Python parity (needs g++)
+python -m pytest -q           # full suite, including C++ and Rust parity (needs g++ and cargo)
+python -m pytest -q tests/test_rust_parity.py   # Rust/Python parity, 60 cases
 python run_benchmark.py       # 100 homes, about 12 minutes on 2 cores
 python analyze.py             # tables and figures
 python bench_latency.py       # planner timing, Python and C++
@@ -276,6 +292,7 @@ Everything is seeded: the same command gives the same numbers.
 ```
 cpp/gap_revisit.hpp  the planner in C++17, header-only
 cpp/cli.cpp       reads a problem file, prints the plan, times it
+rust/             the planner in Rust, library and CLI
 sim/revisit.py    the planner in Python (reference); needs only config.py and geometry.py
 sim/report.py     missed-area report with reason codes
 sim/config.py     constants, each marked PUBLISHED or ASSUMED
@@ -286,6 +303,6 @@ run_benchmark.py  main benchmark and sensitivity study
 analyze.py        summary table and figures
 bench_latency.py  planner timing, Python and C++
 make_report.py    example report
-tests/            invariants and C++/Python parity
+tests/            invariants, C++/Python parity, and Rust/Python parity
 results/v1/       results of the first, idealised version
 ```
